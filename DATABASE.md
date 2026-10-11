@@ -1,109 +1,108 @@
-# Todo App Database Guide
+# Todo App Database and Authentication Guide
 
-This project stores todos in **MySQL**. The FastAPI backend connects using `backend/database.py`; the API reads and writes a table named `todos` in the database selected by the `DB_NAME` environment variable.
+The application stores accounts and todos in MySQL. The backend reads connection values from the project-root `.env` file through `backend/database.py`.
 
-> **Schema note:** There is no database creation or migration script in the project. The SQL below is a setup template derived from `ENTITY.md` and the queries in `backend/main.py`. Create the database/table before using the API, and keep the actual schema aligned with this template.
+## Database schema
 
-## 1. Requirements
+The current schema is in [`schema.sql`](schema.sql). It creates:
 
-- A running MySQL server accessible from the machine running the backend.
-- A MySQL database and a `todos` table with the columns listed below.
-- Python dependencies installed from the project's dependency setup, including `mysql-connector-python` and `python-dotenv`.
+- `users`: account name, unique email, salted password hash, and creation time.
+- `todos`: task fields plus `user_id`, which associates each new todo with its owner.
 
-## 2. Create the database and table
+Passwords are stored as salted PBKDF2 hashes in `password_hash`; the application never stores the entered password in plaintext. Todo API queries always filter by the signed-in user's ID.
 
-The following example names the database `todo_app`. If you choose another name, use that same name for `DB_NAME` in `.env`.
+## New database setup
+
+Run `schema.sql` against MySQL 8. The script creates the example database `todo_dev` and explicitly runs `USE todo_dev;` before creating the tables. Because of that statement, changing `DB_NAME` in `.env` alone does not make the complete script create or use a different database. If you want a different database name, either update the database creation and `USE` statements in `schema.sql`, or select the desired database and execute only the appropriate table statements. Make sure `DB_NAME` in `.env` matches the database where the tables are created.
+
+The `todos.user_id` column is nullable in the schema to support existing installations. The application always supplies a user ID for newly created todos; rows with `user_id IS NULL` are legacy/unassigned rows and are not visible through any signed-in account.
+
+## Upgrade an existing database
+
+`CREATE TABLE IF NOT EXISTS` does not add columns to an existing table. Back up the database first, then apply the following once to the database selected by `DB_NAME` (skip the `ALTER TABLE` statements if the corresponding column, index, or constraint already exists):
 
 ```sql
-CREATE DATABASE IF NOT EXISTS todo_app
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS users (
+    id INT NOT NULL AUTO_INCREMENT,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_users_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-USE todo_app;
-
-CREATE TABLE IF NOT EXISTS todos (
-  id INT NOT NULL AUTO_INCREMENT,
-  title VARCHAR(255) NOT NULL,
-  completed BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id)
-) ENGINE=InnoDB
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
+ALTER TABLE todos ADD COLUMN user_id INT NULL AFTER id;
+ALTER TABLE todos ADD INDEX idx_todos_user_id (user_id);
+ALTER TABLE todos
+    ADD CONSTRAINT fk_todos_user
+    FOREIGN KEY (user_id) REFERENCES users (id)
+    ON DELETE CASCADE;
 ```
 
-The API inserts only the todo title on creation, so the database must supply the default for `completed`, `created_at`, and `updated_at`. When a todo is edited, the API explicitly sets `updated_at = CURRENT_TIMESTAMP` and leaves `created_at` unchanged.
+Existing Todo rows remain in the database with `user_id = NULL`; they are intentionally not exposed to new users by default. If you want to keep those tasks in a particular account, first create/sign in to that account, find its `users.id`, back up the database, and then deliberately assign the legacy rows, for example:
 
-## 3. Configure the database connection
+```sql
+UPDATE todos SET user_id = <account_id> WHERE user_id IS NULL;
+```
 
-`backend/database.py` calls `load_dotenv()` and reads these variables from the environment (normally from a `.env` file in the project root):
+Replace `<account_id>` with the chosen account's numeric ID. Do not assign legacy tasks to an account unless that is the ownership you intend.
+
+## Connection and session configuration
+
+The backend reads these database variables:
 
 ```dotenv
 DB_HOST=127.0.0.1
 DB_USER=your_mysql_user
 DB_PASSWORD=your_mysql_password
-DB_NAME=todo_app
+DB_NAME=todo_dev
 ```
 
-Use the host, user, password, and database name for your own MySQL installation. The current code does not read a `DB_PORT` variable; MySQL Connector/Python therefore uses its default port unless the code is changed to configure another one.
+Authentication also uses:
 
-Keep real credentials private. Do not paste passwords into source files or commit a populated `.env` file to a shared repository.
+```dotenv
+SESSION_SECRET=replace-with-a-long-random-secret
+SESSION_COOKIE_SECURE=false
+```
 
-## 4. Todo table reference
+Generate a private random `SESSION_SECRET` and keep it out of source control. If it is omitted, the backend creates a temporary random key at startup; sessions will be invalidated when the process restarts. Set `SESSION_COOKIE_SECURE=true` when serving the app over HTTPS. Use `false` only for local HTTP development.
 
-| Column | MySQL type | Required | Default / behavior |
-|---|---|---|---|
-| `id` | `INT` | Yes | Auto-incrementing primary key. |
-| `title` | `VARCHAR(255)` | Yes | Supplied by the user/API. The entity rules say it must not be empty or whitespace-only. |
-| `completed` | `BOOLEAN` | Yes | `FALSE` for newly created todos. MySQL stores `BOOLEAN` as a tiny integer type. |
-| `created_at` | `DATETIME` | Yes | Set to the current timestamp when inserted; the API does not change it during updates. |
-| `updated_at` | `DATETIME` | Yes | Set on insert and explicitly refreshed by the API on update. |
+The current database connector does not read a `DB_PORT` variable and uses the MySQL connector's default port.
 
-There are no relationships to other tables in the current Todo entity.
+## Table reference
 
-## 5. How the backend uses MySQL
+### `users`
 
-The connection helper builds its configuration from `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. Each API route obtains a connection, performs its SQL operation, and closes the cursor and connection.
+| Column | Type | Purpose |
+|---|---|---|
+| `id` | `INT AUTO_INCREMENT` | Account primary key. |
+| `name` | `VARCHAR(100)` | Name entered at signup. |
+| `email` | `VARCHAR(254)` | Normalized lowercase email; unique. |
+| `password_hash` | `VARCHAR(255)` | Salted PBKDF2-SHA256 hash, never the original password. |
+| `created_at` | `DATETIME` | Account creation time. |
 
-- **Create:** inserts a row with `title`, commits, then reads the inserted row to return it.
-- **List:** selects the Todo fields and orders results by `id` ascending.
-- **Update:** first looks up the row; if found, updates the title/completion values and sets `updated_at` to the current timestamp, then returns the updated row.
-- **Delete:** looks up the row, deletes it, commits, and returns the deleted row in the API response.
+### `todos`
 
-The API returns `404` when update or delete cannot find the requested todo. The backend does not currently define a custom response for database connection or query failures.
+| Column | Type | Purpose |
+|---|---|---|
+| `id` | `INT AUTO_INCREMENT` | Todo primary key. |
+| `user_id` | `INT NULL` | Owner account ID; `NULL` only for legacy/unassigned rows. |
+| `title` | `VARCHAR(255)` | Task text. |
+| `completed` | `TINYINT(1)` | Completion state; defaults to `0`. |
+| `created_at` | `DATETIME` | Creation time. |
+| `updated_at` | `DATETIME` | Last update time; refreshed by the API during updates. |
 
-## 6. Verify the connection
+## Verify the database connection
 
-From the project root, with the project's Python environment active and `.env` configured, run:
+With the project's Python environment active and `.env` configured, run this from the project root:
 
 ```bash
 python -m backend.database
 ```
 
-On success, the script prints:
+A successful connection prints `MySQL connection successful!`. This checks connectivity but does not confirm that both tables and all columns exist.
 
-```text
-MySQL connection successful!
-```
+## Testing and safety
 
-This verifies that the configured server and database can be reached. It does **not** verify that the `todos` table has the right columns; check the table schema separately if API queries fail.
-
-## 7. Testing database guidance
-
-The API tests use the database configured for the application. Several tests create todo rows, and the test file does not clean up every created row. Point tests at a separate test database rather than a database containing important personal or production data. Ensure the test database has the same `todos` schema before running the suite.
-
-## 8. Common problems
-
-- **Connection refused / server unavailable:** Confirm MySQL is running and `DB_HOST` points to a reachable host.
-- **Access denied:** Check `DB_USER` and `DB_PASSWORD`, and confirm that user has access to the selected database.
-- **Unknown database:** Create the database or correct `DB_NAME` in `.env`.
-- **Table doesn't exist:** Run the `CREATE TABLE` statement above against the configured database.
-- **Unknown column / SQL error:** Compare the live `todos` table with the five-column schema in this guide. The API expects `id`, `title`, `completed`, `created_at`, and `updated_at`.
-- **Changes do not appear:** Confirm the backend is using the database you intended; check `DB_NAME` and verify the row directly in MySQL.
-
-## 9. Data and operational notes
-
-- Todos are persisted in MySQL and remain there until deleted; deleting a todo through the API removes its row.
-- Back up the database using the backup process appropriate for your MySQL installation before making schema or data changes.
-- Do not use the development/test database for production data without appropriate access control, backups, and deployment configuration.
+The API integration tests create account and Todo records in the configured database and do not remove all test data. Use a dedicated test database, not a database containing important or production data. Keep `.env` credentials private, and back up the database before migrations or bulk ownership changes.

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7fb">
+    <title>My Todos</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="../script.js" defer></script>
+</head>
+<body class="app-page">
+    <p id="auth-loading" class="loading-message" role="status">Checking your sign-in…</p>
+
+    <main id="todo-app" class="todo-container" hidden>
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">YOUR PERSONAL WORKSPACE</p>
+                <h1>My Todos</h1>
+            </div>
+            <div class="account-controls">
+                <span>Signed in as <strong id="signed-in-name"></strong></span>
+                <button id="logout-button" class="button button-secondary" type="button">Sign out</button>
+            </div>
+        </header>
+
+        <form id="todo-form" class="todo-input-section">
+            <label class="visually-hidden" for="todo-input">New task</label>
+            <input type="text" id="todo-input" maxlength="255" placeholder="What needs to get done?" required>
+            <button id="add-button" class="button button-primary" type="submit">Add task</button>
+        </form>
+
+        <p id="app-message" class="message" role="status" aria-live="polite"></p>
+        <ul id="todo-list" class="todo-list"></ul>
+
+        <footer class="todo-count">
+            <span><strong id="pending-count">0</strong> pending</span>
+            <span><strong id="completed-count">0</strong> completed</span>
+        </footer>
+    </main>
+</body>
+</html>

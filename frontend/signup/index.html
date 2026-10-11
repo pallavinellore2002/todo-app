@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7fb">
+    <title>Create account · Todo</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="../signup.js" defer></script>
+</head>
+<body class="auth-page">
+    <main class="auth-card">
+        <a class="brand-mark" href="/signin/" aria-label="Todo sign in">todo<span>.</span></a>
+        <p class="eyebrow">A CLEARER DAY STARTS HERE</p>
+        <h1>Create your account</h1>
+        <p class="auth-intro">Sign up to keep your tasks in one personal space.</p>
+
+        <form id="signup-form" class="auth-form">
+            <label for="name">Name</label>
+            <input id="name" name="name" type="text" autocomplete="name" maxlength="100" required>
+
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+            <p class="field-hint">Use at least 8 characters.</p>
+
+            <p id="signup-message" class="message" role="alert" aria-live="polite"></p>
+            <button id="signup-button" class="button button-primary button-wide" type="submit">Sign up</button>
+        </form>
+
+        <p class="auth-switch">Already have an account? <a href="/signin/">Sign in</a></p>
+    </main>
+</body>
+</html>

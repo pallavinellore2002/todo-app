@@ -1,88 +1,73 @@
 # Todo App
 
-A full-stack Todo application built with a Python FastAPI backend, MySQL database, and HTML/CSS/JavaScript frontend.
-
-The application allows users to create, view, edit, complete, and delete Todo items.
-
----
+A full-stack Todo application built with a FastAPI backend, MySQL database, and HTML/CSS/JavaScript frontend. Users create an account, sign in, and manage todos that are private to their account.
 
 ## Features
 
-- Create a Todo
-- View all Todos
-- Edit Todo title
-- Mark Todo as completed
-- Mark completed Todo as pending
-- Delete Todo
-- Completed and pending Todo counts
-- MySQL database persistence
-- REST API using FastAPI
-- Input validation using Pydantic
-- Automated API tests using pytest
-- Environment-based database configuration
-- Git version control
+- Signup with name, email, and password
+- Signin and signout using an HTTP-only session cookie
+- Passwords stored as salted hashes, not plaintext
+- Todo API routes require authentication
+- Each account can see and change only its own todos
+- Create, view, edit, complete, and delete todos
+- Completed and pending counts
+- MySQL persistence
 
----
+## Technology
 
-## Technology Stack
+- Python 3.10+, FastAPI, Uvicorn, Pydantic
+- MySQL 8 and `mysql-connector-python`
+- HTML, CSS, and JavaScript
+- pytest and FastAPI TestClient
 
-### Backend
+## Setup
 
-- Python 3.10.11
-- FastAPI
-- Uvicorn
-- Pydantic
-- mysql-connector-python
-- python-dotenv
+1. Install dependencies:
 
-### Frontend
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-- HTML
-- CSS
-- JavaScript
+2. Create the database and tables using [`schema.sql`](schema.sql), or follow the migration steps in [`database.md`](database.md) if the `todos` table already exists.
 
-### Database
+3. Configure the project-root `.env` file:
 
-- MySQL 8.0
+   ```dotenv
+   DB_HOST=127.0.0.1
+   DB_USER=your_mysql_user
+   DB_PASSWORD=your_mysql_password
+   DB_NAME=todo_dev
+   SESSION_SECRET=replace-with-a-long-random-secret
+   SESSION_COOKIE_SECURE=false
+   ```
 
-### Testing
+   Keep actual credentials private. `SESSION_COOKIE_SECURE=false` is for local HTTP only; set it to `true` behind HTTPS. If `SESSION_SECRET` is omitted, a temporary key is generated and sessions expire when the backend restarts.
 
-- pytest
-- FastAPI TestClient
-- httpx
+4. Start the API from the project root:
 
-### Version Control
+   ```bash
+   uvicorn backend.main:app --reload
+   ```
 
-- Git
-- GitHub
+5. In a second terminal, serve the frontend from the project root:
 
----
+   ```bash
+   python -m http.server 5501 --directory frontend
+   ```
 
-## Project Structure
+6. Open `http://127.0.0.1:5501/signup/`, create an account, then sign in at `/signin/`. Successful signin opens `/todo-app/`. Opening `/todo-app/` while signed out redirects to `/signin/`.
 
-```text
-todo-app/
-│
-├── backend/
-│   ├── __init__.py
-│   ├── database.py
-│   └── main.py
-│
-├── frontend/
-│   ├── index.html
-│   ├── script.js
-│   └── style.css
-│
-├── database/
-│   └── schema.sql
-│
-├── tests/
-│   └── test_todos.py
-│
-├── .env
-├── .gitignore
-├── API.md
-├── ENTITY.md
-├── REQUIREMENTS.md
-├── pytest.ini
-└── README.md
+## API and database documentation
+
+- [`API.md`](API.md): auth and Todo endpoints, responses, and session behavior.
+- [`database.md`](database.md): schema, existing-database migration, credentials, and test-database guidance.
+- [`ENTITY.md`](ENTITY.md): account and Todo data fields.
+- Interactive FastAPI docs: `http://127.0.0.1:8000/docs`.
+
+## Tests
+
+The tests use the database configured in `.env` and create records. Configure a separate test database before running:
+
+```bash
+pytest
+```
